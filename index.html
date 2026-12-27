@@ -7,7 +7,7 @@
   <meta name="description" content="明日方舟之CCB · 用干员档案和标签比对，推理本轮干员身份。">
   <title>明日方舟之CCB — 干员猜猜看</title>
   <link rel="preload" as="image" href="terra.webp">
-  <link rel="stylesheet" href="styles.css?v=terra1">
+  <link rel="stylesheet" href="styles.css?v=scenes1">
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -44,6 +44,11 @@
   </div></header>
   <main>
     <section class="hero">
+      <div class="scenes" aria-hidden="true">
+        <img class="active" src="terra.webp" alt="" fetchpriority="high">
+        <img src="alpine.webp" alt="" fetchpriority="low">
+        <img src="mesa.webp" alt="" fetchpriority="low">
+      </div>
       <div class="wrap">
         <div class="kicker">PRTS <b>//</b> OPERATOR GUESS</div>
         <h1>明日方舟之<em>CCB</em></h1>
@@ -51,6 +56,17 @@
         <div class="modes" role="group" aria-label="挑战范围">
           <button class="difficulty-button" data-difficulty="all" aria-pressed="true"><svg><use href="#users"/></svg>全部干员</button>
           <button class="difficulty-button" data-difficulty="six" aria-pressed="false"><svg><use href="#star"/></svg>六星干员</button>
+        </div>
+        <div class="scene-controls" role="group" aria-label="首页背景" hidden>
+          <button type="button" class="scene-tab" aria-label="背景 1" aria-pressed="true"></button>
+          <button type="button" class="scene-tab" aria-label="背景 2" aria-pressed="false"></button>
+          <button type="button" class="scene-tab" aria-label="背景 3" aria-pressed="false"></button>
+          <button type="button" id="scene-play" aria-label="暂停轮播">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg>
+          </button>
+          <button type="button" id="scene-edit" aria-label="更换背景" title="更换背景" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="8" cy="9.5" r="1.4"/><path d="m3 18 5-5 3 3 5-6 6 7"/></svg>
+          </button>
         </div>
       </div>
     </section>
@@ -97,9 +113,18 @@
     </div>
   </main>
   <dialog id="prompt"><form method="dialog"><h2></h2><div id="message"></div><div class="actions"><button value="cancel" autofocus>取消</button><button value="ok"></button></div></form></dialog>
+  <dialog id="scene-settings" aria-labelledby="scene-title">
+    <h2 id="scene-title">更换首页背景</h2>
+    <p>点击缩略图替换。推荐横图，人物居中偏右。图片只保存在当前浏览器。</p>
+    <div class="scene-previews"></div>
+    <input type="file" id="scene-file" accept="image/png,image/jpeg,image/webp" hidden>
+    <p role="status" id="scene-status">支持 JPG、PNG、WebP，每张不超过 10 MB。</p>
+    <form method="dialog" class="actions"><button type="button" id="scene-reset">恢复默认</button><button>完成</button></form>
+  </dialog>
   <audio id="bgm-audio" preload="none"></audio>
   <footer class="wrap"><span>明日方舟之CCB · 非官方同人游戏</span><div><a href="https://github.com/Kengxxiao/ArknightsGameData" target="_blank" rel="noopener">游戏数据 ↗</a><a href="https://moegirl.uk/明日方舟/干员" target="_blank" rel="noopener">萌娘百科 ↗</a><a href="#top">返回顶部 ↑</a></div></footer>
   <script src="roster.js?v=terra1"></script>
   <script src="script.js?v=terra1"></script>
+  <script src="scenes.js?v=1"></script>
 </body>
 </html>
