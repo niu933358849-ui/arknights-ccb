@@ -1,8 +1,20 @@
 (() => {
   const images = [...document.querySelectorAll('.scenes img')];
   const defaults = images.map(image => image.src);
-  const tabs = [...document.querySelectorAll('.scene-tab')];
+  const tabs = images.map((_, i) => {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = 'scene-tab';
+    tab.title = '背景 ' + (i + 1);
+    tab.setAttribute('aria-label', tab.title);
+    tab.setAttribute('aria-pressed', String(i === 0));
+    document.querySelector('.scene-tabs').append(tab);
+    return tab;
+  });
   const play = document.querySelector('#scene-play');
+  const viewer = document.querySelector('#scene-view');
+  const full = viewer.querySelector('img');
+  const interval = 7000;
   const settings = document.querySelector('#scene-settings');
   const picker = document.querySelector('#scene-file');
   const status = document.querySelector('#scene-status');
@@ -15,8 +27,13 @@
 
   function schedule() {
     clearTimeout(timer);
-    if (!paused && !document.hidden && !settings.open) {
-      timer = setTimeout(() => show((current + 1) % images.length), 7000);
+    tabs.forEach(tab => tab.getAnimations().forEach(animation => animation.cancel()));
+    if (!paused && !document.hidden && !settings.open && !viewer.open) {
+      if (!motion.matches) {
+        tabs[current].animate([{backgroundSize:'0% 3px,100% 3px'}, {backgroundSize:'100% 3px,100% 3px'}],
+          {duration:interval, fill:'forwards'});
+      }
+      timer = setTimeout(() => show((current + 1) % images.length), interval);
     }
   }
 
@@ -28,6 +45,7 @@
       try { await images[next].decode(); } catch { continue; }
       if (id !== request) return;
       current = next;
+      if (viewer.open) updateViewer();
       images.forEach((image, i) => {
         image.classList.toggle('active', i === next);
         tabs[i].setAttribute('aria-pressed', String(i === next));
@@ -51,6 +69,28 @@
   document.addEventListener('visibilitychange', schedule);
   document.querySelector('.scene-controls').hidden = false;
   setPaused(paused);
+
+  function updateViewer() {
+    full.src = images[current].src;
+    full.classList.toggle('letterboxed', images[current].classList.contains('letterboxed') &&
+      !images[current].classList.contains('custom'));
+    viewer.querySelector('output').textContent = (current + 1) + ' / ' + images.length;
+  }
+  document.querySelector('#scene-zoom').onclick = () => {
+    request++;
+    updateViewer();
+    viewer.showModal();
+    schedule();
+  };
+  const move = step => show((current + step + images.length) % images.length);
+  document.querySelector('#scene-prev').onclick = () => move(-1);
+  document.querySelector('#scene-next').onclick = () => move(1);
+  viewer.onkeydown = event => {
+    if (event.key === 'ArrowLeft') move(-1);
+    if (event.key === 'ArrowRight') move(1);
+  };
+  viewer.onclick = event => { if (event.target === viewer) viewer.close(); };
+  viewer.onclose = schedule;
 
   // Store only user-selected files. Each slot falls back to a bundled image.
   const db = new Promise((resolve, reject) => {
@@ -79,6 +119,7 @@
     button.setAttribute('aria-label', '替换背景 ' + (i + 1));
     const thumb = new Image();
     thumb.alt = '';
+    thumb.classList.toggle('letterboxed', image.classList.contains('letterboxed'));
     thumb.src = image.src;
     const label = document.createElement('span');
     label.textContent = '0' + (i + 1);
@@ -95,6 +136,7 @@
     const image = images[index];
     if (image.src.startsWith('blob:')) URL.revokeObjectURL(image.src);
     image.classList.toggle('custom', Boolean(url));
+    previews[index].classList.toggle('custom', Boolean(url));
     image.src = previews[index].src = url || defaults[index];
     reset.disabled = !images.some(item => item.classList.contains('custom'));
   }
