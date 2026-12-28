@@ -1,6 +1,13 @@
 (() => {
   const images = [...document.querySelectorAll('.scenes img')];
   const defaults = images.map(image => image.src);
+  const ambient = document.querySelector('.ambient');
+  const reflections = images.map(image => {
+    const layer = image.cloneNode(false);
+    layer.removeAttribute('fetchpriority');
+    ambient.append(layer);
+    return layer;
+  });
   const tabs = images.map((_, i) => {
     const tab = document.createElement('button');
     tab.type = 'button';
@@ -48,6 +55,7 @@
       if (viewer.open) updateViewer();
       images.forEach((image, i) => {
         image.classList.toggle('active', i === next);
+        reflections[i].classList.toggle('active', i === next);
         tabs[i].setAttribute('aria-pressed', String(i === next));
       });
       break;
@@ -137,7 +145,7 @@
     if (image.src.startsWith('blob:')) URL.revokeObjectURL(image.src);
     image.classList.toggle('custom', Boolean(url));
     previews[index].classList.toggle('custom', Boolean(url));
-    image.src = previews[index].src = url || defaults[index];
+    image.src = previews[index].src = reflections[index].src = url || defaults[index];
     reset.disabled = !images.some(item => item.classList.contains('custom'));
   }
   reset.disabled = true;
