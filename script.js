@@ -81,13 +81,12 @@ function operatorTags(operator){
   return getClues(operator).filter((clue)=>{if(seen.has(clue.text))return false;seen.add(clue.text);return true;});
 }
 
-function renderOperatorTagGroups(operator,answerTags){
-  const tags=operatorTags(operator);const answerTexts=new Set(answerTags.map((tag)=>tag.text));
+function renderOperatorTagGroups(tags,answerTexts){
   const groups=[
     {source:'official',title:'游戏内信息'},
     {source:'profile',title:'干员档案'},
-    {source:'personality',title:'档案性格（原文归纳）',empty:'暂无可靠性格标签'},
-    {source:'moegirl',title:'萌娘百科萌点（独立线索）',empty:'暂无可用萌点标签'}
+    {source:'personality',title:'档案性格 · 原文归纳',empty:'暂无可靠性格标签'},
+    {source:'moegirl',title:'萌娘百科 · 萌点',empty:'暂无可用萌点标签'}
   ];
   return groups.map((group)=>{
     const items=tags.filter((tag)=>tag.source===group.source);
@@ -95,9 +94,9 @@ function renderOperatorTagGroups(operator,answerTags){
     const contents=items.length?items.map((tag)=>{
       const matchClass=answerTexts.has(tag.text)?'tag-same':'tag-different';
       const detail=[tag.evidence,tag.url].filter(Boolean).join(' · ');
-      return `<span class="operator-tag ${matchClass}" aria-label="${matchClass==='tag-same'?'相同':'不同'} · ${escapeHtml(tag.text)}" title="${escapeHtml(detail)}">${escapeHtml(tag.text)}</span>`;
+      return `<span class="operator-tag ${matchClass}" aria-label="${matchClass==='tag-same'?'相同':'不同'} · ${escapeHtml(tag.text)}" title="${escapeHtml(detail)}"><svg aria-hidden="true"><use href="#${matchClass==='tag-same'?'check':'cross'}"/></svg>${escapeHtml(tag.text)}</span>`;
     }).join(''):`<span class="operator-tag tag-unknown">${escapeHtml(group.empty)}</span>`;
-    return `<section class="operator-tag-group"><h5>${escapeHtml(group.title)}</h5><div class="operator-tags">${contents}</div></section>`;
+    return `<section class="operator-tag-group${items.some(item=>answerTexts.has(item.text))?'':' no-match'}"><h5>${escapeHtml(group.title)}</h5><div class="operator-tags">${contents}</div></section>`;
   }).join('');
 }
 
@@ -378,6 +377,11 @@ const $ = selector => document.querySelector(selector);
 const region = $('#region'), rarity = $('#rarity'), form = $('#guess-form');
 const giveUpButton = $('#give-up-button'), restart = $('#new-game-button');
 const promptBox = $('#prompt');
+const searchInfo=$('#search-info'), picked=$('#picked'), sameButton=$('#only-same');
+const cardsRoot=$('#guess-cards'), backSearch=$('#back-search');
+let selected=null;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const scrollMode=()=>reduced.matches?'instant':'smooth';
 let job = '', nextRoster = null, ready = false;
 const symbols = {
   先锋:'M3 5l9 6 9-6v4l-9 6-9-6zm0 8 9 6 9-6v3l-9 6-9-6zM9 3h6l-3 5z',
@@ -396,6 +400,7 @@ $('.ticks').innerHTML='<i></i>'.repeat(maxMisses);
 const guessed = name => guesses.some(entry=>entry.operator.name===name);
 const fold = text => (text||'').trim().toLowerCase().normalize('NFKD').replace(/[\s’'·.\-\u0300-\u036f]/g,'');
 function closeResults(){
+  searchInfo.hidden=true;
   operatorResults.hidden=true;
   operatorResults.replaceChildren();
   activeResultIndex=-1;
@@ -405,10 +410,16 @@ function closeResults(){
 function updateFilters(){
   for(const button of $('#jobs').children)button.setAttribute('aria-pressed',String(button.dataset.job===job));
   for(const field of [region,rarity])field.parentNode.classList.toggle('selected',!!field.value);
-  $('#clear-input').hidden=!(guessInput.value||region.value||job||rarity.value);
+  $('#clear-input').hidden=!guessInput.value;
+  $('#reset-search').hidden=!(region.value||job||rarity.value||guessInput.value);
+  picked.hidden=!selected;
+  picked.textContent=selected?selected.profession+' · '+selected.rarity+' 星':'';
+  $('.field').classList.toggle('picked',!!selected);
 }
-function clearSearch(){
-  guessInput.value=region.value=rarity.value=job='';
+function clearSearch(keepFilters=false){
+  selected=null;
+  guessInput.value='';
+  if(!keepFilters)region.value=rarity.value=job='';
   updateFilters();
   closeResults();
 }
@@ -420,26 +431,36 @@ function matches(){
   return eligibleOperators().flatMap(op=>{
     if((job&&op.profession!==job)||(region.value&&op.nation!==region.value)||(rarity.value&&op.rarity!==Number(rarity.value)))return [];
     const names=[op.name,op.en].filter(Boolean).map(fold);
-    const score=!q||names.includes(q)?0:names.some(n=>n.startsWith(q))?1:
+    let score=!q||names.includes(q)?0:names.some(n=>n.startsWith(q))?1:
       names.some(n=>n.includes(q))?2:op.profession===profession||op.rarity===rank||fold(op.nation).includes(q)?3:-1;
+    if(score<0){
+      const tags=[...(op.tagList||[]),op.position,op.race,op.gender,...(op.personality||[]).map(t=>t.text||t),
+        ...(op.moeTags||moegirlLocalCache[op.name]?.tags||[])];
+      if(tags.some(t=>t&&fold(t).includes(q)))score=4;
+    }
     return score<0?[]:[{op,score}];
   }).sort((a,b)=>a.score-b.score||b.op.rarity-a.op.rarity||a.op.name.localeCompare(b.op.name,'zh-CN')).map(row=>row.op);
 }
-function renderResults(){
+function renderResults(browse=false){
   closeResults();
   updateFilters();
-  if(!ready||answered||$('#clear-input').hidden)return;
+  if(!ready||answered||(!browse&&$('#reset-search').hidden))return;
   const byRegion=['地区','地区干员','出身地'].includes(guessInput.value.trim());
-  const rows=matches();
+  const rows=byRegion?[]:matches();
+  const remaining=rows.filter(op=>!guessed(op.name));
+  $('#search-count').textContent=byRegion?'选择地区':!rows.length?'未找到干员，请换个条件':`匹配 ${rows.length} 位 · 未猜 ${remaining.length} 位`;
+  searchInfo.hidden=false;
+  $('#close-search').hidden=false;
   operatorResults.innerHTML=byRegion?
     [...region.options].slice(1).map((option,i)=>`<button type="button" role="option" aria-selected="false" id="option-${i}" data-region="${escapeHtml(option.value)}">${escapeHtml(option.value)}</button>`).join('')||'<div class="result-title">当前档案暂无地区信息</div>':
-    `<div class="result-title">${rows.length?'匹配 '+rows.length+' 位干员':'未找到干员，请调整筛选条件'}<button type="button" id="reset-search">清空筛选</button></div>`+
-    rows.map((op,i)=>`<button type="button" role="option" aria-selected="false" id="option-${i}" data-name="${escapeHtml(op.name)}" ${guessed(op.name)?'disabled':''}>
-      ${icon(op.profession)}<b>${escapeHtml(op.name)}</b><small>${escapeHtml(op.profession)} · ${op.rarity} 星</small>
-      <span>${guessed(op.name)?'已猜过':escapeHtml(op.nation||'')}</span></button>`).join('');
-  operatorResults.hidden=false;
+    [...remaining,...rows.filter(op=>guessed(op.name))].map((op,i)=>`<button type="button" role="option" aria-selected="false" id="option-${i}" data-name="${escapeHtml(op.name)}" ${guessed(op.name)?'disabled':''}>
+      ${icon(op.profession)}<span><b>${escapeHtml(op.name)}</b><small>${escapeHtml(op.profession)}${op.nation?' · '+escapeHtml(op.nation):''}</small></span>
+      <strong>${guessed(op.name)?'已猜过':op.rarity+' ★'}</strong></button>`).join('');
+  operatorResults.hidden=!operatorResults.childElementCount;
   operatorResults.scrollTop=0;
-  guessInput.setAttribute('aria-expanded','true');
+  guessInput.setAttribute('aria-expanded',String(!operatorResults.hidden));
+  if(searchInfo.getBoundingClientRect().bottom>innerHeight-125&&form.getBoundingClientRect().top>24)
+    form.scrollIntoView({block:'start',behavior:scrollMode()});
 }
 function selectResult(option){
   if(!option||option.disabled)return;
@@ -450,28 +471,41 @@ function selectResult(option){
     guessInput.focus({preventScroll:true});
     return;
   }
-  clearSearch();
+  selected=operators.find(op=>op.name===option.dataset.name);
+  closeResults();
   guessInput.value=option.dataset.name;
   updateFilters();
-  guessInput.focus({preventScroll:true});
+  $('.submit').focus({preventScroll:true});
+  if($('.submit').getBoundingClientRect().top<0)form.scrollIntoView({block:'start',behavior:scrollMode()});
 }
 function resetSearch(){clearSearch();guessInput.focus();}
-$('#clear-input').onclick=resetSearch;
+function editSearch(){
+  selected=null;
+  if(guessFeedback.classList.contains('wrong'))guessFeedback.textContent='';
+  renderResults();
+}
+$('#reset-search').onclick=resetSearch;
+$('#close-search').onclick=()=>{closeResults();guessInput.focus({preventScroll:true});};
+$('#clear-input').onclick=()=>{guessInput.value='';editSearch();guessInput.focus();};
+function filterChanged(){
+  if(selected)guessInput.value='';
+  editSearch();
+}
 $('#jobs').onclick=event=>{
   const button=event.target.closest('button');
   if(!button)return;
   job=job===button.dataset.job?'':button.dataset.job;
-  renderResults();
+  filterChanged();
 };
-region.onchange=rarity.onchange=guessInput.oninput=renderResults;
-guessInput.onclick=()=>{if(operatorResults.hidden)renderResults();};
+region.onchange=rarity.onchange=filterChanged;
+guessInput.oninput=editSearch;
+guessInput.onclick=()=>{if(operatorResults.hidden)renderResults(true);};
 operatorResults.onclick=event=>{
-  if(event.target.closest('#reset-search'))resetSearch();
-  else selectResult(event.target.closest('[role=option]'));
+  selectResult(event.target.closest('[role=option]'));
 };
 guessInput.onkeydown=event=>{
   if(event.isComposing||event.keyCode===229)return;
-  if(operatorResults.hidden&&['ArrowDown','ArrowUp'].includes(event.key))renderResults();
+  if(operatorResults.hidden&&['ArrowDown','ArrowUp'].includes(event.key))renderResults(true);
   const options=[...operatorResults.querySelectorAll('[role=option]:enabled')];
   if(event.key==='Enter'&&activeResultIndex>=0){
     event.preventDefault();
@@ -489,27 +523,51 @@ guessInput.onkeydown=event=>{
   item.scrollIntoView({block:'nearest'});
 };
 document.addEventListener('keydown',event=>{
-  if(promptBox.open||event.isComposing)return;
+  if(document.querySelector('dialog[open]')||event.isComposing)return;
   if(event.key==='Escape'){closeResults();$('#music-dock').open=false;}
   if(event.key==='/'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.target.closest('input,select')){
     event.preventDefault();
     guessInput.focus();
   }
 });
-document.addEventListener('pointerdown',event=>{
-  if(!form.contains(event.target))closeResults();
+document.addEventListener('click',event=>{
+  const path=event.composedPath();
+  if(!path.includes(form)&&!path.includes(backSearch))closeResults();
   if(!event.target.closest('#music-dock'))$('#music-dock').open=false;
 });
 
-function card(op,number,answer=false){
+function addCard(op,number,answer){
+  const card=document.createElement('article');
+  card.className='operator-card'+(answer?' answer':'');
+  const name=escapeHtml(op.name);
   const title=answer?'本轮答案':'猜测 '+String(number).padStart(2,'0');
-  const tags=renderOperatorTagGroups(op,operatorTags(target));
-  const id=escapeHtml(op.name);
-  return `<article class="operator-card ${answer?'answer':''}">
-    <div class="portrait"><span>${id.slice(0,1)}</span><img loading="lazy" src="${escapeHtml(portraitUrl(op))}" data-alt="${escapeHtml(avatarUrl(op))}" alt="${id}"></div>
-    <div class="card-body"><div class="card-heading"><h3>${id}</h3><span>${escapeHtml(op.profession)} · ${op.rarity} 星</span><b>${title}</b></div>${tags}</div>
-    </article>`;
+  card.innerHTML=`<button type="button" class="card-heading" aria-expanded="true" aria-controls="comparison-${number}">
+    <b>${title}</b><strong>${name}</strong><span>${icon(op.profession)}${escapeHtml(op.profession)} · ${op.rarity} 星</span>
+    <em></em><svg class="chevron"><use href="#down"/></svg>
+    </button>
+    <div id="comparison-${number}" class="comparison">
+      <div class="portrait"><span>${escapeHtml(op.name.slice(0,1))}</span><img loading="lazy" src="${escapeHtml(portraitUrl(op))}" data-alt="${escapeHtml(avatarUrl(op))}" alt="${name}"></div>
+      <div class="card-body"></div>
+    </div>`;
+  const toggle=card.querySelector('button');
+  toggle.onclick=()=>setExpanded(card,toggle.getAttribute('aria-expanded')!=='true');
+  cardsRoot.prepend(card);
+  return card;
 }
+function setExpanded(card,open){
+  card.querySelector('.card-heading').setAttribute('aria-expanded',String(open));
+  card.querySelector('.comparison').hidden=!open;
+}
+sameButton.onclick=()=>{
+  const active=cardsRoot.classList.toggle('only-same');
+  sameButton.setAttribute('aria-pressed',String(active));
+  sameButton.textContent=active?'显示全部':'只看相同';
+};
+backSearch.onclick=()=>{
+  guessInput.focus({preventScroll:true});
+  if(job||region.value||rarity.value)renderResults();
+  $('.console').scrollIntoView({behavior:scrollMode(),block:'start'});
+};
 $('#guess-cards').addEventListener('error',event=>{
   const image=event.target;
   if(image.tagName!=='IMG')return;
@@ -523,9 +581,25 @@ $('#guess-cards').addEventListener('load',event=>{
 },true);
 function renderGuesses(){
   $('#empty').hidden=answered||!!guesses.length;
-  const cards=guesses.map(({operator},index)=>card(operator,index+1,answered&&operator.name===target.name));
-  if(answered&&!guessed(target.name))cards.push(card(target,0,true));
-  $('#guess-cards').innerHTML=cards.reverse().join('');
+  sameButton.hidden=!guesses.length;
+  backSearch.hidden=answered||!guesses.length;
+  const entries=guesses.map(({operator})=>operator);
+  if(answered&&!guessed(target.name))entries.push(target);
+  const answers=new Set(operatorTags(target).map(tag=>tag.text));
+  entries.forEach((operator,index)=>{
+    const answer=answered&&operator.name===target.name;
+    let card=$('#comparison-'+(index+1))?.parentElement;
+    if(!card){
+      if(cardsRoot.firstElementChild)setExpanded(cardsRoot.firstElementChild,false);
+      card=addCard(operator,index+1,answer);
+    }
+    const tags=operatorTags(operator);
+    const count=tags.filter(t=>answers.has(t.text)).length;
+    card.querySelector('em').textContent=answer?'已揭晓':count+' 项相同';
+    const body=card.querySelector('.card-body');
+    const html=renderOperatorTagGroups(tags,answers)+(count?'':'<p class="no-shared">暂无相同标签</p>');
+    if(body.innerHTML!==html)body.innerHTML=html;
+  });
 }
 function updateStats(){
   $('#left').textContent=maxMisses-misses;
@@ -534,6 +608,7 @@ function updateStats(){
   $('#data-status').textContent='档案库 · '+eligibleOperators().length+' 位干员　/　未猜 '+(eligibleOperators().length-guesses.length)+' 位';
   for(const item of form.querySelectorAll('input,select,button:not([role=option])'))item.disabled=!ready||answered;
   rarity.disabled=answered||!ready||difficulty==='six';
+  rarity.options[0].textContent=difficulty==='six'?'6 星':'星级';
   giveUpButton.disabled=!ready||answered;
   restart.disabled=!ready;
   restart.querySelector('span').textContent=answered?'再来一局':'重新开始';
@@ -548,6 +623,10 @@ function beginRound(mode=difficulty){
   regions.forEach(name=>region.add(new Option(name,name)));
   clearSearch();
   guesses=[];misses=0;answered=false;ready=true;
+  cardsRoot.replaceChildren();
+  cardsRoot.classList.remove('only-same');
+  sameButton.setAttribute('aria-pressed','false');
+  sameButton.textContent='只看相同';
   const round=++roundSequence;
   target=pool[Math.floor(Math.random()*pool.length)];
   guessFeedback.textContent='';
@@ -562,36 +641,37 @@ function feedback(text,kind='wrong'){
 function finish(reason){
   answered=true;
   clearSearch();
-  feedback(reason+' · 本轮答案是 '+target.name,reason==='回答正确'?'correct':'ended');
+  feedback(reason+' · 本轮答案是 '+target.name+'，共猜测 '+guesses.length+' 次',reason==='回答正确'?'correct':'ended');
   updateStats();
   renderGuesses();
   restart.focus({preventScroll:true});
+  guessFeedback.scrollIntoView({block:'start',behavior:scrollMode()});
 }
 form.onsubmit=event=>{
   event.preventDefault();
   if(!ready||answered)return;
   const q=fold(guessInput.value);
   const rows=matches();
-  const op=rows.find(row=>fold(row.name)===q||(q&&fold(row.en)===q))||(rows.length===1?rows[0]:null);
+  const op=selected||rows.find(row=>fold(row.name)===q||(q&&fold(row.en)===q))||(rows.length===1?rows[0]:null);
   if(!op){
     feedback(rows.length?'请先选择一位干员':'未找到干员，请调整检索条件');
     guessInput.focus();
-    renderResults();
+    renderResults(true);
     return;
   }
-  if(guessed(op.name)){feedback('这位干员已经猜过了，本次不扣机会。');resetSearch();return;}
+  if(guessed(op.name)){feedback('这位干员已经猜过了，本次不扣机会。');clearSearch(true);guessInput.focus();return;}
   guesses.push({operator:op});
   const round=roundSequence;
   loadMoegirlTags(op).then(()=>{if(round===roundSequence)renderGuesses();});
   if(op.name===target.name)finish('回答正确');
   else if(++misses>=maxMisses)finish('机会已用完');
   else{
-    clearSearch();
-    feedback('猜测有误，已将 '+op.name+' 的比对结果放在记录首位。');
+    clearSearch(true);
+    feedback(op.name+' 不是本轮答案，还剩 '+(maxMisses-misses)+' 次机会。');
     renderGuesses();updateStats();
+    if(guessFeedback.getBoundingClientRect().top>innerHeight-310||guessFeedback.getBoundingClientRect().top<0)
+      guessFeedback.scrollIntoView({block:'start',behavior:scrollMode()});
   }
-  const history=$('#guess-history');
-  if(history.getBoundingClientRect().top>innerHeight-220)history.scrollIntoView({block:'start'});
 };
 function dialog(title,message,action,onAccept){
   closeResults();
@@ -605,7 +685,8 @@ function dialog(title,message,action,onAccept){
 }
 $('#rules').onclick=()=>dialog('作战说明',`
   <p>选择全部或六星干员。每局随机抽取一位，最多允许猜错 10 次。</p>
-  <p>输入代号，或组合职业、地区和星级筛选。选中干员后提交，绿色标签与答案相同，红色标签与答案不同。</p>
+  <p>输入代号或标签，也可以组合职业、地区和星级筛选。点击搜索框能浏览全部候选。选中干员后再提交。</p>
+  <p>绿色对勾表示标签相同，红色叉号表示标签不同。点名片标题可以展开旧记录，点「只看相同」可隐藏不同标签。</p>
   <p>猜对、放弃或用完机会都会公布答案。切换挑战范围会重新开始。</p>
   <p>快捷键　/ 聚焦搜索　↑ ↓ 选择　回车确认　Esc 收起</p>`,'明白了');
 giveUpButton.onclick=()=>dialog('放弃本轮猜测？','将公布答案并结束本轮，保留本轮比对记录。','公布答案',()=>finish('已放弃'));

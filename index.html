@@ -7,7 +7,7 @@
   <meta name="description" content="明日方舟之CCB · 用干员档案和标签比对，推理本轮干员身份。">
   <title>明日方舟之CCB — 干员猜猜看</title>
   <link rel="preload" as="image" href="gallery-01.webp">
-  <link rel="stylesheet" href="styles.css?v=panorama2">
+  <link rel="stylesheet" href="styles.css?v=compare3">
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -23,6 +23,9 @@
     <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10q0 5-8 12Q4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></symbol>
     <symbol id="next" viewBox="0 0 24 24"><path d="m5 5 7 7-7 7m8-14 7 7-7 7"/></symbol>
     <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
   </svg>
   <header><div class="bar wrap">
     <a class="brand" href="#top"><svg viewBox="0 0 48 34" aria-hidden="true"><path d="M1 32 17 2h9L10 32zm13 0L30 2h9L23 32z"/><path fill="#ff5a13" d="m27 32 10-19 10 19Z"/></svg>RHODES ISLAND</a>
@@ -84,7 +87,8 @@
           <div class="entry">
             <div class="field">
               <svg><use href="#search"/></svg>
-              <input id="guess-input" type="text" role="combobox" placeholder="搜索干员代号、职业或地区…" aria-label="搜索干员代号、职业或地区" aria-controls="operator-results" aria-autocomplete="list" aria-expanded="false" disabled>
+              <input id="guess-input" type="text" role="combobox" placeholder="搜索代号、职业、地区或标签…" aria-label="搜索干员代号、职业、地区或标签" aria-controls="operator-results" aria-autocomplete="list" aria-expanded="false" disabled>
+              <span id="picked" hidden></span>
               <button id="clear-input" type="button" aria-label="清空输入" hidden>×</button><kbd>/</kbd>
             </div>
             <button type="submit" class="submit" disabled>提交猜测 <svg><use href="#next"/></svg></button>
@@ -96,6 +100,11 @@
               <label><svg><use href="#star"/></svg><select id="rarity" aria-label="星级"><option value="">星级</option></select><svg><use href="#down"/></svg></label>
             </div>
           </div>
+          <div id="search-info" hidden>
+            <span id="search-count" role="status"></span>
+            <button type="button" id="reset-search">重置筛选</button>
+            <button type="button" id="close-search" aria-label="收起检索结果"><svg><use href="#cross"/></svg></button>
+          </div>
           <div id="operator-results" role="listbox" aria-label="检索结果" hidden></div>
         </form>
         <div id="guess-feedback" role="status"></div>
@@ -106,11 +115,14 @@
       </section>
       <section id="guess-history" aria-labelledby="history-title">
         <div class="heading"><h2 id="history-title"><svg><use href="#files"/></svg>猜测记录<small>GUESS LOG</small></h2>
-          <div class="legend"><span>标签相同</span><span>标签不同</span></div>
+          <div class="legend"><span><svg><use href="#check"/></svg>相同</span><span><svg><use href="#cross"/></svg>不同</span>
+            <button type="button" id="only-same" aria-pressed="false" hidden>只看相同</button>
+          </div>
+          <button type="button" id="back-search" hidden><svg><use href="#up"/></svg>继续猜测</button>
         </div>
         <div id="empty">
           <svg viewBox="0 0 80 58" aria-hidden="true"><path d="M2 12V2h10m56 0h10v10m0 34v10H68m-56 0H2V46"/><path fill="#edf0f2" d="M19 10h38v33H19z"/><path fill="white" d="M26 16h14l5 5h17v28H26Z"/><path d="M35 31h18m-18 8h12"/></svg>
-          <strong>等待首次猜测</strong><span>提交后，干员名片和标签对比将显示在这里</span>
+          <strong>从一位熟悉的干员开始</strong><span>对比名片上的标签，缩小下一次猜测的范围。</span>
         </div>
         <div id="guess-cards"></div>
       </section>
@@ -137,7 +149,7 @@
   <audio id="bgm-audio" preload="none"></audio>
   <footer class="wrap"><span>明日方舟之CCB · 非官方同人游戏</span><div><a href="https://github.com/Kengxxiao/ArknightsGameData" target="_blank" rel="noopener">游戏数据 ↗</a><a href="https://moegirl.uk/明日方舟/干员" target="_blank" rel="noopener">萌娘百科 ↗</a><a href="#top">返回顶部 ↑</a></div></footer>
   <script src="roster.js?v=terra1"></script>
-  <script src="script.js?v=terra1"></script>
+  <script src="script.js?v=compare3"></script>
   <script src="scenes.js?v=panorama2"></script>
 </body>
 </html>
